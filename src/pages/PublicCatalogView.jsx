@@ -10,6 +10,7 @@ const PublicCatalogView = () => {
   const [vestidos, setVestidos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [isScrolling, setIsScrolling] = useState(false);
 
   const fetchDresses = async () => {
     setLoading(true);
@@ -20,6 +21,23 @@ const PublicCatalogView = () => {
 
   useEffect(() => {
     fetchDresses();
+  }, []);
+
+  useEffect(() => {
+    let timeoutId;
+    const handleScroll = () => {
+      setIsScrolling(true);
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        setIsScrolling(false);
+      }, 150);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      clearTimeout(timeoutId);
+    };
   }, []);
 
   const filtered = vestidos.filter(v => v.nome.toLowerCase().includes(search.toLowerCase()));
@@ -118,21 +136,21 @@ const PublicCatalogView = () => {
                   layout
                   initial={{ opacity: 0, x: idx % 2 === 0 ? -30 : 30, y: 20 }}
                   whileInView={{ opacity: 1, x: 0, y: 0 }}
-                  viewport={{ once: true, amount: 0.1 }}
+                  viewport={{ once: false, amount: 0.1 }}
                   transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
                   key={v.id}
                   className="relative group"
                 >
                   {/* Aura Luminosa de Fundo (Luz) */}
-                  <div className="absolute inset-0 bg-gradient-to-tr from-red-600/20 to-amber-500/25 rounded-2xl sm:rounded-[2.5rem] opacity-0 group-hover:opacity-100 blur-xl transition-all duration-700 pointer-events-none -z-10" />
+                  <div className={`absolute inset-0 bg-gradient-to-tr from-red-600/20 to-amber-500/25 rounded-2xl sm:rounded-[2.5rem] blur-xl transition-all duration-700 pointer-events-none -z-10 ${isScrolling ? 'opacity-100 scale-105' : 'opacity-0 group-hover:opacity-100'}`} />
                   
-                  <div className="bg-white rounded-2xl sm:rounded-[2.5rem] overflow-hidden border border-slate-100 shadow-md sm:shadow-lg shadow-slate-200/40 group-hover:shadow-2xl group-hover:shadow-amber-100/50 transition-all duration-500 relative h-full flex flex-col">
+                  <div className={`bg-white rounded-2xl sm:rounded-[2.5rem] overflow-hidden border shadow-md sm:shadow-lg shadow-slate-200/40 transition-all duration-500 relative h-full flex flex-col ${isScrolling ? 'scale-[1.02] shadow-2xl shadow-red-100/50 border-red-200/50' : 'border-slate-100 group-hover:shadow-2xl group-hover:shadow-amber-100/50'}`}>
                     <Link to={`/vestido/${v.id}/ver`} className="flex flex-col h-full">
                       <div className="aspect-[3/4] overflow-hidden relative">
-                        <img src={getFotoCapa(v)} alt={v.nome} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                        <img src={getFotoCapa(v)} alt={v.nome} className={`w-full h-full object-cover transition-transform duration-700 ${isScrolling ? 'scale-105' : 'group-hover:scale-110'}`} />
                         
                         {/* Brilho Varrendo a Foto */}
-                        <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
+                        <div className={`absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none ${isScrolling ? 'animate-shimmer-scroll' : 'group-hover:translate-x-full transition-transform duration-1000'}`} />
                         
                         <div className="absolute inset-0 bg-linear-to-t from-slate-900/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4 sm:p-8">
                           <span className="text-white text-xs sm:text-base font-bold flex items-center gap-1 sm:gap-2">Ver detalhes <ArrowRight className="w-4 h-4 sm:w-5 h-5" /></span>

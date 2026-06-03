@@ -52,3 +52,13 @@ body {
 .label-text {
   @apply block text-sm font-semibold text-slate-700 mb-1.5 ml-1;
 }
+
+@keyframes sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.animate-shimmer-scroll {
+  animation: sweep 1.5s infinite linear;
+}
+
