@@ -81,35 +81,47 @@ const DressCatalog = () => {
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           <AnimatePresence>
-            {filtered.map((v) => (
+            {filtered.map((v, idx) => (
               <motion.div 
                 layout 
-                initial={{ opacity: 0, scale: 0.9 }} 
-                animate={{ opacity: 1, scale: 1 }} 
-                exit={{ opacity: 0, scale: 0.9 }}
+                initial={{ opacity: 0, x: idx % 2 === 0 ? -30 : 30, y: 20 }}
+                whileInView={{ opacity: 1, x: 0, y: 0 }}
+                viewport={{ once: true, amount: 0.1 }}
+                transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
                 key={v.id} 
-                className="bg-white rounded-2xl sm:rounded-[2.5rem] border border-slate-100 shadow-md sm:shadow-xl overflow-hidden group"
+                className="relative group"
               >
-                <div className="aspect-[3/4] overflow-hidden relative">
-                  <img src={getFotoCapa(v)} alt={v.nome} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
-                  <div className="absolute top-2 right-2 sm:top-4 sm:right-4 flex flex-col gap-1.5 sm:gap-2">
-                    <button onClick={() => shareWhatsApp(v)} className="bg-emerald-500 text-white p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl shadow-lg hover:bg-emerald-600 transition-colors tooltip" title="Enviar WhatsApp">
-                      <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    </button>
-                    <Link to={`/vestido/${v.id}/ver`} target="_blank" className="bg-white text-red-700 p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl shadow-lg hover:bg-amber-50 transition-colors">
-                      <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    </Link>
+                {/* Aura Luminosa de Fundo (Luz) */}
+                <div className="absolute inset-0 bg-gradient-to-tr from-red-600/20 to-amber-500/25 rounded-2xl sm:rounded-[2.5rem] opacity-0 group-hover:opacity-100 blur-xl transition-all duration-700 pointer-events-none -z-10" />
+
+                <div className="bg-white rounded-2xl sm:rounded-[2.5rem] border border-slate-100 shadow-md sm:shadow-xl overflow-hidden relative h-full flex flex-col justify-between">
+                  <div className="aspect-[3/4] overflow-hidden relative">
+                    <img src={getFotoCapa(v)} alt={v.nome} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                    
+                    {/* Brilho Varrendo a Foto */}
+                    <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
+
+                    <div className="absolute top-2 right-2 sm:top-4 sm:right-4 flex flex-col gap-1.5 sm:gap-2 z-10">
+                      <button onClick={() => shareWhatsApp(v)} className="bg-emerald-500 text-white p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl shadow-lg hover:bg-emerald-600 transition-colors tooltip" title="Enviar WhatsApp">
+                        <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      </button>
+                      <Link to={`/vestido/${v.id}/ver`} target="_blank" className="bg-white text-red-700 p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl shadow-lg hover:bg-amber-50 transition-colors">
+                        <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      </Link>
+                    </div>
                   </div>
-                </div>
-                <div className="p-3 sm:p-6 space-y-2 sm:space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1 sm:gap-2">
-                    <h3 className="font-bold text-slate-800 text-sm sm:text-lg leading-tight line-clamp-1 sm:line-clamp-none">{v.nome}</h3>
-                    <span className="text-red-700 font-bold text-xs sm:text-base whitespace-nowrap">{formatCurrency(v.preco_base)}</span>
-                  </div>
-                  <p className="text-slate-500 text-[10px] sm:text-sm line-clamp-2">{v.descricao || 'Sem descrição'}</p>
-                  <div className="pt-2 flex items-center justify-between border-t border-slate-50">
-                    <Link to={`/editar-vestido/${v.id}`} className="text-slate-400 hover:text-red-700 transition-colors p-1 sm:p-2"><Edit2 className="w-4 h-4 sm:w-5 h-5" /></Link>
-                    <button onClick={() => handleDelete(v.id)} className="text-slate-400 hover:text-red-500 transition-colors p-1 sm:p-2"><Trash2 className="w-4 h-4 sm:w-5 h-5" /></button>
+                  <div className="p-3 sm:p-6 space-y-2 sm:space-y-3 flex-1 flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1 sm:gap-2">
+                        <h3 className="font-bold text-slate-800 text-sm sm:text-lg leading-tight line-clamp-1 sm:line-clamp-none">{v.nome}</h3>
+                        <span className="text-red-700 font-bold text-xs sm:text-base whitespace-nowrap">{formatCurrency(v.preco_base)}</span>
+                      </div>
+                      <p className="text-slate-500 text-[10px] sm:text-sm line-clamp-2">{v.descricao || 'Sem descrição'}</p>
+                    </div>
+                    <div className="pt-2 flex items-center justify-between border-t border-slate-50">
+                      <Link to={`/editar-vestido/${v.id}`} className="text-slate-400 hover:text-red-700 transition-colors p-1 sm:p-2"><Edit2 className="w-4 h-4 sm:w-5 h-5" /></Link>
+                      <button onClick={() => handleDelete(v.id)} className="text-slate-400 hover:text-red-500 transition-colors p-1 sm:p-2"><Trash2 className="w-4 h-4 sm:w-5 h-5" /></button>
+                    </div>
                   </div>
                 </div>
               </motion.div>
