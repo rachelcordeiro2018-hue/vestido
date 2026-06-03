@@ -20,7 +20,9 @@ import {
   CartesianGrid, 
   Tooltip, 
   ResponsiveContainer,
-  Cell
+  Cell,
+  PieChart,
+  Pie
 } from 'recharts';
 import { format, isWithinInterval, addDays, getMonth, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -116,6 +118,27 @@ const Dashboard = () => {
         const rentalDate = parseISO(loc.data_locacao);
         return rentalDate >= today;
       })
+      .slice(0, 5);
+  }, [locacoes]);
+
+  const COLORS = ['#b91c1c', '#f59e0b', '#10b981', '#6366f1', '#8b5cf6'];
+
+  const topMonthsData = useMemo(() => {
+    const monthlyStats = months.map((m, index) => {
+      const monthLocacoes = locacoes.filter(loc => {
+        const date = parseISO(loc.data_locacao);
+        return getMonth(date) === index;
+      });
+      return {
+        name: m,
+        value: monthLocacoes.length,
+        faturamento: monthLocacoes.reduce((sum, loc) => sum + Number(loc.valor), 0)
+      };
+    });
+
+    return monthlyStats
+      .filter(m => m.value > 0)
+      .sort((a, b) => b.value - a.value || b.faturamento - a.faturamento)
       .slice(0, 5);
   }, [locacoes]);
 
@@ -323,6 +346,84 @@ const Dashboard = () => {
               </BarChart>
             </ResponsiveContainer>
           </div>
+      </div>
+      
+      {/* Top 5 Melhores Meses de Locação */}
+      <div className="lg:col-span-3 order-5 lg:order-3 bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/40">
+        <div className="mb-8">
+          <h3 className="text-xl font-bold text-slate-800">Top 5 Melhores Meses</h3>
+          <p className="text-slate-400 text-sm mt-1">Os 5 melhores meses do ano com maior volume de locações</p>
+        </div>
+
+        {topMonthsData.length === 0 ? (
+          <div className="text-center py-10 text-slate-400">
+            Nenhuma locação registrada para gerar o ranking.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+            {/* Gráfico de Arco */}
+            <div className="relative h-[240px] w-full flex items-center justify-center">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={topMonthsData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius="75%"
+                    outerRadius="95%"
+                    paddingAngle={5}
+                    dataKey="value"
+                  >
+                    {topMonthsData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} className="focus:outline-none" />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{ 
+                      borderRadius: '20px', 
+                      border: 'none', 
+                      boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)',
+                      padding: '12px 16px' 
+                    }}
+                    formatter={(val, name, props) => [
+                      `${val} locações (${formatCurrency(props.payload.faturamento)})`, 
+                      props.payload.name
+                    ]}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">Destaque</span>
+                <span className="text-lg font-extrabold text-slate-800 leading-none mt-1">{topMonthsData[0]?.name}</span>
+                <span className="text-xs font-semibold text-red-700 bg-red-50 px-2.5 py-0.5 rounded-full mt-1.5">
+                  {topMonthsData[0]?.value} locações
+                </span>
+              </div>
+            </div>
+
+            {/* Listagem/Legenda amigável */}
+            <div className="space-y-4">
+              {topMonthsData.map((item, idx) => (
+                <div key={item.name} className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/50 hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-100 group/item">
+                  <div className="flex items-center gap-3">
+                    <span 
+                      className="w-3.5 h-3.5 rounded-full shrink-0 transition-transform duration-300 group-hover/item:scale-125" 
+                      style={{ backgroundColor: COLORS[idx % COLORS.length] }} 
+                    />
+                    <div>
+                      <h4 className="font-bold text-slate-800 text-sm sm:text-base">{item.name}</h4>
+                      <p className="text-slate-400 text-xs font-light">Faturamento: {formatCurrency(item.faturamento)}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-extrabold text-slate-700 text-sm sm:text-base">{item.value}</span>
+                    <span className="text-[10px] text-slate-400 block font-light">locações</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
