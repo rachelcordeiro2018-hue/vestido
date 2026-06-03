@@ -79,7 +79,7 @@ const DressCatalog = () => {
       {loading ? (
         <div className="text-center py-20 text-slate-400">Carregando catálogo...</div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           <AnimatePresence>
             {filtered.map((v) => (
               <motion.div 
@@ -88,28 +88,28 @@ const DressCatalog = () => {
                 animate={{ opacity: 1, scale: 1 }} 
                 exit={{ opacity: 0, scale: 0.9 }}
                 key={v.id} 
-                className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl overflow-hidden group"
+                className="bg-white rounded-2xl sm:rounded-[2.5rem] border border-slate-100 shadow-md sm:shadow-xl overflow-hidden group"
               >
                 <div className="aspect-[3/4] overflow-hidden relative">
                   <img src={getFotoCapa(v)} alt={v.nome} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
-                  <div className="absolute top-4 right-4 flex flex-col gap-2">
-                    <button onClick={() => shareWhatsApp(v)} className="bg-emerald-500 text-white p-2.5 rounded-xl shadow-lg hover:bg-emerald-600 transition-colors tooltip" title="Enviar WhatsApp">
-                      <Share2 className="w-4 h-4" />
+                  <div className="absolute top-2 right-2 sm:top-4 sm:right-4 flex flex-col gap-1.5 sm:gap-2">
+                    <button onClick={() => shareWhatsApp(v)} className="bg-emerald-500 text-white p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl shadow-lg hover:bg-emerald-600 transition-colors tooltip" title="Enviar WhatsApp">
+                      <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </button>
-                    <Link to={`/vestido/${v.id}/ver`} target="_blank" className="bg-white text-red-700 p-2.5 rounded-xl shadow-lg hover:bg-amber-50 transition-colors">
-                      <ExternalLink className="w-4 h-4" />
+                    <Link to={`/vestido/${v.id}/ver`} target="_blank" className="bg-white text-red-700 p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl shadow-lg hover:bg-amber-50 transition-colors">
+                      <ExternalLink className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </Link>
                   </div>
                 </div>
-                <div className="p-6 space-y-3">
-                  <div className="flex justify-between items-start gap-2">
-                    <h3 className="font-bold text-slate-800 text-lg leading-tight">{v.nome}</h3>
-                    <span className="text-red-700 font-bold whitespace-nowrap">{formatCurrency(v.preco_base)}</span>
+                <div className="p-3 sm:p-6 space-y-2 sm:space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1 sm:gap-2">
+                    <h3 className="font-bold text-slate-800 text-sm sm:text-lg leading-tight line-clamp-1 sm:line-clamp-none">{v.nome}</h3>
+                    <span className="text-red-700 font-bold text-xs sm:text-base whitespace-nowrap">{formatCurrency(v.preco_base)}</span>
                   </div>
-                  <p className="text-slate-500 text-sm line-clamp-2">{v.descricao || 'Sem descrição'}</p>
-                  <div className="pt-4 flex items-center justify-between border-t border-slate-50">
-                    <Link to={`/editar-vestido/${v.id}`} className="text-slate-400 hover:text-red-700 transition-colors p-2"><Edit2 className="w-5 h-5" /></Link>
-                    <button onClick={() => handleDelete(v.id)} className="text-slate-400 hover:text-red-500 transition-colors p-2"><Trash2 className="w-5 h-5" /></button>
+                  <p className="text-slate-500 text-[10px] sm:text-sm line-clamp-2">{v.descricao || 'Sem descrição'}</p>
+                  <div className="pt-2 flex items-center justify-between border-t border-slate-50">
+                    <Link to={`/editar-vestido/${v.id}`} className="text-slate-400 hover:text-red-700 transition-colors p-1 sm:p-2"><Edit2 className="w-4 h-4 sm:w-5 h-5" /></Link>
+                    <button onClick={() => handleDelete(v.id)} className="text-slate-400 hover:text-red-500 transition-colors p-1 sm:p-2"><Trash2 className="w-4 h-4 sm:w-5 h-5" /></button>
                   </div>
                 </div>
               </motion.div>

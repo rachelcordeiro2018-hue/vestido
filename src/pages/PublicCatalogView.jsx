@@ -111,7 +111,7 @@ const PublicCatalogView = () => {
             <button onClick={() => setSearch('')} className="text-red-700 font-bold mt-4">Ver Todos</button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-8">
             <AnimatePresence>
               {filtered.map((v, idx) => (
                 <motion.div
@@ -120,23 +120,23 @@ const PublicCatalogView = () => {
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: idx * 0.05 }}
                   key={v.id}
-                  className="bg-white rounded-[2.5rem] overflow-hidden border border-slate-100 shadow-lg shadow-slate-200/40 group hover:shadow-2xl hover:shadow-amber-100 transition-all duration-500"
+                  className="bg-white rounded-2xl sm:rounded-[2.5rem] overflow-hidden border border-slate-100 shadow-md sm:shadow-lg shadow-slate-200/40 group hover:shadow-2xl hover:shadow-amber-100 transition-all duration-500"
                 >
                   <Link to={`/vestido/${v.id}/ver`}>
                     <div className="aspect-[3/4] overflow-hidden relative">
                       <img src={getFotoCapa(v)} alt={v.nome} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
-                      <div className="absolute inset-0 bg-linear-to-t from-slate-900/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-8">
-                        <span className="text-white font-bold flex items-center gap-2">Ver detalhes <ArrowRight className="w-5 h-5" /></span>
+                      <div className="absolute inset-0 bg-linear-to-t from-slate-900/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4 sm:p-8">
+                        <span className="text-white text-xs sm:text-base font-bold flex items-center gap-1 sm:gap-2">Ver detalhes <ArrowRight className="w-4 h-4 sm:w-5 h-5" /></span>
                       </div>
                     </div>
-                    <div className="p-8 space-y-4">
-                      <div className="flex justify-between items-start gap-4">
-                        <h3 className="text-xl font-bold text-slate-800 leading-tight group-hover:text-red-700 transition-colors">{v.nome}</h3>
-                        <p className="text-red-700 font-extrabold text-lg">{formatCurrency(v.preco_base)}</p>
+                    <div className="p-3 sm:p-8 space-y-2 sm:space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1 sm:gap-4">
+                        <h3 className="text-sm sm:text-xl font-bold text-slate-800 leading-tight group-hover:text-red-700 transition-colors line-clamp-1 sm:line-clamp-none">{v.nome}</h3>
+                        <p className="text-red-700 font-extrabold text-xs sm:text-lg whitespace-nowrap">{formatCurrency(v.preco_base)}</p>
                       </div>
-                      <p className="text-slate-400 text-sm font-light line-clamp-2 leading-relaxed">{v.descricao || 'Este modelo é exclusivo da nossa nova coleção. Agende uma prova e encante-se.'}</p>
-                      <div className="pt-2 flex items-center gap-2 text-red-600 text-xs font-bold uppercase tracking-widest">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Disponível
+                      <p className="text-slate-400 text-[10px] sm:text-sm font-light line-clamp-2 leading-relaxed">{v.descricao || 'Este modelo é exclusivo da nossa nova coleção. Agende uma prova e encante-se.'}</p>
+                      <div className="pt-1 sm:pt-2 flex items-center gap-1.5 sm:gap-2 text-red-600 text-[9px] sm:text-xs font-bold uppercase tracking-wider">
+                        <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 animate-pulse"></span> Disponível
                       </div>
                     </div>
                   </Link>
