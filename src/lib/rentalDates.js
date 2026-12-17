@@ -27,8 +27,11 @@ export function useStoreDate() {
   return today;
 }
 
-export function isPendingReturn(rental) {
-  return Boolean(rental.entregue_em && rental.devolucao_prevista && !rental.devolvido_em);
+export function isPendingReturn(rental, today) {
+  return Boolean(
+    rental.devolucao_prevista && !rental.devolvido_em &&
+    (rental.entregue_em || rental.devolucao_prevista <= today)
+  );
 }
 
 export function isFinishedRental(rental, today) {
@@ -40,8 +43,10 @@ export function compareReturnDates(first, second) {
   return first.devolucao_prevista.localeCompare(second.devolucao_prevista);
 }
 
-export function returnDueLabel(deadline, today) {
-  if (deadline < today) return 'Em atraso';
-  if (deadline === today) return 'Vence hoje';
+export function returnDueLabel(rental, today) {
+  if (rental.devolucao_prevista < today) {
+    return rental.entregue_em ? 'Em atraso' : 'Prazo vencido';
+  }
+  if (rental.devolucao_prevista === today) return 'Vence hoje';
   return '';
 }

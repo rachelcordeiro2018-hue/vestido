@@ -89,7 +89,8 @@ const Dashboard = () => {
 
   const upcomingRentals = useMemo(() => {
     return locacoes
-      .filter(loc => !loc.entregue_em && (loc.data_locacao >= today || loc.devolucao_prevista))
+      .filter(loc => !loc.entregue_em && !isPendingReturn(loc, today) &&
+        (loc.data_locacao >= today || loc.devolucao_prevista))
       .sort((first, second) => {
         const firstPast = first.data_locacao < today;
         const secondPast = second.data_locacao < today;
@@ -98,7 +99,9 @@ const Dashboard = () => {
       .slice(0, 5);
   }, [locacoes, today]);
 
-  const pendingReturns = useMemo(() => locacoes.filter(isPendingReturn).sort(compareReturnDates), [locacoes]);
+  const pendingReturns = useMemo(() => locacoes
+    .filter(loc => isPendingReturn(loc, today))
+    .sort(compareReturnDates), [locacoes, today]);
 
   const COLORS = ['#b91c1c', '#f59e0b', '#10b981', '#6366f1', '#8b5cf6'];
 

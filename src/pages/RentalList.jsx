@@ -57,7 +57,7 @@ const RentalList = () => {
     return {
       ativas: filtered.filter(loc => !isFinishedRental(loc, today))
         .sort((a, b) => a.data_locacao.localeCompare(b.data_locacao)),
-      devolucoes: filtered.filter(isPendingReturn).sort(compareReturnDates),
+      devolucoes: filtered.filter(loc => isPendingReturn(loc, today)).sort(compareReturnDates),
       finalizadas: filtered.filter(loc => isFinishedRental(loc, today))
         .sort((a, b) => (b.devolvido_em ?? b.data_locacao).localeCompare(a.devolvido_em ?? a.data_locacao)),
     };
@@ -81,7 +81,7 @@ const RentalList = () => {
   };
 
   const isCritical = (rental) => {
-    if (activeTab !== 'ativas' || rental.entregue_em) return false;
+    if (activeTab !== 'ativas' || rental.entregue_em || isPendingReturn(rental, today)) return false;
     const start = parseISO(today);
     return isWithinInterval(parseISO(rental.data_locacao), { start, end: addDays(start, 3) });
   };

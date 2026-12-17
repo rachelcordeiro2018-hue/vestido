@@ -1,5 +1,5 @@
 import { format, parseISO } from 'date-fns';
-import { isPendingReturn, returnDueLabel } from '../lib/rentalDates';
+import { returnDueLabel } from '../lib/rentalDates';
 
 export default function RentalReturnStatus({ rental, today }) {
   if (!rental.devolucao_prevista) return null;
@@ -12,7 +12,7 @@ export default function RentalReturnStatus({ rental, today }) {
     );
   }
 
-  const label = isPendingReturn(rental) ? returnDueLabel(rental.devolucao_prevista, today) : '';
+  const label = returnDueLabel(rental, today);
 
   return (
     <div className="space-y-1 text-xs">
@@ -25,7 +25,9 @@ export default function RentalReturnStatus({ rental, today }) {
           {label}
         </p>
       )}
-      {!rental.entregue_em && <p className="font-medium text-slate-500">Aguardando entrega</p>}
+      {!rental.entregue_em && (
+        <p className="font-medium text-slate-500">{label ? 'Entrega a confirmar' : 'Aguardando entrega'}</p>
+      )}
     </div>
   );
 }
