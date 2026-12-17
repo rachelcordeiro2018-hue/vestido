@@ -25,10 +25,19 @@ const rentalSchema = z.object({
   nome: z.string().min(3, 'Nome deve ter pelo menos 3 caracteres'),
   celular: z.string().min(10, 'Número de celular inválido'),
   data_locacao: z.string().min(1, 'Data da locação é obrigatória'),
+  devolucao_prevista: z.union([z.iso.date(), z.literal('')]),
   valor: z.string().min(1, 'Valor da locação é obrigatório'),
   valor_entrada: z.string().optional(),
   valor_segunda_parte: z.string().optional(),
   observacoes: z.string().optional(),
+}).refine((data) => !data.devolucao_prevista || data.devolucao_prevista >= data.data_locacao, {
+  path: ['devolucao_prevista'],
+  message: 'A devolução prevista deve ser no dia da locação ou depois.',
+});
+
+const rentalWithDeadlineSchema = rentalSchema.refine((data) => Boolean(data.devolucao_prevista), {
+  path: ['devolucao_prevista'],
+  message: 'Informe a data prevista de devolução.',
 });
 
 const RentalForm = () => {
@@ -38,14 +47,18 @@ const RentalForm = () => {
   const [fetching, setFetching] = useState(false);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
+  const [hasDeadline, setHasDeadline] = useState(false);
+  const [deadlineAvailable, setDeadlineAvailable] = useState(null);
   const [status, setStatus] = useState(null); // { type: 'success' | 'error', message: string }
+  const deadlineRequired = deadlineAvailable !== false && (!id || hasDeadline);
 
   const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm({
-    resolver: zodResolver(rentalSchema),
+    resolver: zodResolver(deadlineRequired ? rentalWithDeadlineSchema : rentalSchema),
     defaultValues: {
       nome: '',
       celular: '',
       data_locacao: '',
+      devolucao_prevista: '',
       valor: '',
       valor_entrada: '',
       valor_segunda_parte: '',
@@ -57,6 +70,17 @@ const RentalForm = () => {
   useEffect(() => {
     if (celular) setValue('celular', maskPhone(celular));
   }, [celular, setValue]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    supabase.from('locacoes').select('devolucao_prevista,entregue_em,devolvido_em')
+      .limit(0).abortSignal(controller.signal).then(({ error }) => {
+        if (!controller.signal.aborted) {
+          setDeadlineAvailable(!['42703', 'PGRST204'].includes(error?.code));
+        }
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (id) {
@@ -72,6 +96,8 @@ const RentalForm = () => {
           setValue('nome', data.nome);
           setValue('celular', data.celular);
           setValue('data_locacao', data.data_locacao);
+          setValue('devolucao_prevista', data.devolucao_prevista ?? '');
+          setHasDeadline(Boolean(data.devolucao_prevista));
           setValue('valor', data.valor?.toString() || '');
           setValue('valor_entrada', data.valor_entrada?.toString() || '');
           setValue('valor_segunda_parte', data.valor_segunda_parte?.toString() || '');
@@ -111,6 +137,7 @@ const RentalForm = () => {
   };
 
   const onSubmit = async (data) => {
+    if (deadlineAvailable === null) return;
     setLoading(true);
     setStatus(null);
 
@@ -125,6 +152,7 @@ const RentalForm = () => {
         nome: data.nome,
         celular: data.celular,
         data_locacao: data.data_locacao,
+        ...(deadlineAvailable && data.devolucao_prevista && { devolucao_prevista: data.devolucao_prevista }),
         valor: parseFloat(data.valor),
         valor_entrada: data.valor_entrada ? parseFloat(data.valor_entrada) : null,
         valor_segunda_parte: data.valor_segunda_parte ? parseFloat(data.valor_segunda_parte) : null,
@@ -283,6 +311,30 @@ const RentalForm = () => {
               {errors.data_locacao && <p className="text-red-500 text-xs mt-1 ml-1">{errors.data_locacao.message}</p>}
             </div>
 
+            {deadlineAvailable !== false && <div className="space-y-2">
+              <label htmlFor="devolucao-prevista" className="label-text">Data prevista de devolução</label>
+              <div className="relative flex items-center">
+                <div className="absolute left-4 pointer-events-none">
+                  <Calendar className="w-5 h-5 text-violet-600" />
+                </div>
+                <input
+                  id="devolucao-prevista"
+                  {...register('devolucao_prevista')}
+                  type="date"
+                  min={watch('data_locacao') || undefined}
+                  aria-required={deadlineRequired}
+                  aria-invalid={Boolean(errors.devolucao_prevista)}
+                  aria-describedby={errors.devolucao_prevista ? 'erro-devolucao-prevista' : undefined}
+                  className="input-field !pl-12"
+                />
+              </div>
+              {errors.devolucao_prevista && (
+                <p id="erro-devolucao-prevista" className="text-red-500 text-xs mt-1 ml-1">
+                  {errors.devolucao_prevista.message}
+                </p>
+              )}
+            </div>}
+
             <div className="space-y-2">
               <label className="label-text">Valor da Locação (Total)</label>
               <div className="relative flex items-center">
@@ -333,6 +385,12 @@ const RentalForm = () => {
             </div>
           </div>
 
+          {deadlineAvailable === false && (
+            <p className="rounded-xl bg-violet-50 p-4 text-sm text-violet-900">
+              O controle de devoluções ficará disponível após a atualização do banco de dados.
+            </p>
+          )}
+
           <div className="space-y-2">
             <label className="label-text">Observações</label>
             <div className="relative">
@@ -351,7 +409,7 @@ const RentalForm = () => {
           <div className="pt-4 flex items-center gap-4">
              <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || deadlineAvailable === null}
                 className="btn-primary w-full md:w-auto px-12 py-4 text-lg"
               >
                 {loading ? (

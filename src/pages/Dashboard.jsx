@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { 
   TrendingUp, 
   CalendarDays, 
@@ -9,9 +9,9 @@ import {
   ArrowRight,
   PlusCircle,
   Trophy,
-  Share2
+  Share2,
+  PackageCheck
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { 
   BarChart, 
   Bar, 
@@ -29,12 +29,16 @@ import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatCurrency, cn } from '../lib/utils';
 import { Link } from 'react-router-dom';
+import { compareReturnDates, isPendingReturn, useStoreDate } from '../lib/rentalDates';
+import RentalMovementButton from '../components/RentalMovementButton';
+import RentalReturnStatus from '../components/RentalReturnStatus';
+import useRentals from '../lib/useRentals';
 
 const Dashboard = () => {
-  const [locacoes, setLocacoes] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { rentals: locacoes, loading, loadError, refresh, updateRental } = useRentals('locacoes-changes');
   const [currentMonth, setCurrentMonth] = useState(getMonth(new Date()));
   const [searchQuery] = useState('');
+  const today = useStoreDate();
 
   const shareCatalog = () => {
     const publicUrl = `${window.location.origin}/catalogo/ver`;
@@ -46,32 +50,6 @@ const Dashboard = () => {
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
   ];
-
-  const fetchData = async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    const { data, error } = await supabase
-      .from('locacoes')
-      .select('*')
-      .order('data_locacao', { ascending: true });
-
-    if (!error) setLocacoes(data);
-    if (showLoading) setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchData();
-
-    const channel = supabase
-      .channel('locacoes-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'locacoes' }, () => {
-        fetchData(false);
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
 
   const filteredLocacoes = useMemo(() => {
     return locacoes.filter(loc => {
@@ -110,16 +88,17 @@ const Dashboard = () => {
   }, [locacoes, filteredLocacoes, currentMonth]);
 
   const upcomingRentals = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
     return locacoes
-      .filter(loc => {
-        const rentalDate = parseISO(loc.data_locacao);
-        return rentalDate >= today;
+      .filter(loc => !loc.entregue_em && (loc.data_locacao >= today || loc.devolucao_prevista))
+      .sort((first, second) => {
+        const firstPast = first.data_locacao < today;
+        const secondPast = second.data_locacao < today;
+        return Number(firstPast) - Number(secondPast) || first.data_locacao.localeCompare(second.data_locacao);
       })
       .slice(0, 5);
-  }, [locacoes]);
+  }, [locacoes, today]);
+
+  const pendingReturns = useMemo(() => locacoes.filter(isPendingReturn).sort(compareReturnDates), [locacoes]);
 
   const COLORS = ['#b91c1c', '#f59e0b', '#10b981', '#6366f1', '#8b5cf6'];
 
@@ -144,10 +123,8 @@ const Dashboard = () => {
 
   const isCritical = (dateStr) => {
     const date = parseISO(dateStr);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const threeDaysFromNow = addDays(today, 3);
-    return isWithinInterval(date, { start: today, end: threeDaysFromNow });
+    const start = parseISO(today);
+    return isWithinInterval(date, { start, end: addDays(start, 3) });
   };
 
   if (loading) {
@@ -193,7 +170,40 @@ const Dashboard = () => {
         </div>
       </div>
 
-      <div className="lg:col-span-1 order-2 lg:order-4 bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/40 flex flex-col h-fit lg:sticky lg:top-8">
+      <section className="lg:col-span-2 order-2 bg-white p-6 md:p-8 rounded-[2.5rem] border border-violet-100 shadow-xl shadow-slate-200/40 flex flex-col">
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <h3 className="text-xl font-bold text-slate-800">Devoluções pendentes ({pendingReturns.length})</h3>
+          <div className="size-10 shrink-0 rounded-full bg-violet-50 flex items-center justify-center">
+            <PackageCheck className="size-5 text-violet-700" />
+          </div>
+        </div>
+        <ul className="flex-1 divide-y divide-slate-100">
+          {pendingReturns.slice(0, 5).map((rental) => (
+            <li key={rental.id} className="flex flex-wrap items-center gap-3 py-3">
+              {rental.foto_url && <img src={rental.foto_url} alt="" className="size-12 rounded-xl object-cover" />}
+              <div className="min-w-36 flex-1 space-y-1">
+                <Link to={`/editar-locacao/${rental.id}`} className="font-bold text-slate-800 hover:text-violet-800">
+                  {rental.nome}
+                </Link>
+                <RentalReturnStatus rental={rental} today={today} />
+              </div>
+              <RentalMovementButton rental={rental} today={today} onSaved={updateRental} />
+            </li>
+          ))}
+          {!loadError && pendingReturns.length === 0 && <li className="py-6 text-sm text-slate-500">Nenhuma devolução pendente.</li>}
+          {loadError && (
+            <li role="alert" className="py-3 text-sm text-red-700">
+              Não foi possível atualizar as locações.{' '}
+              <button type="button" className="font-bold underline" onClick={refresh}>Tentar novamente</button>
+            </li>
+          )}
+        </ul>
+        <Link to="/locacoes?filtro=devolucoes" className="mt-6 rounded-2xl bg-violet-50 py-3 text-center text-sm font-bold text-violet-800 hover:bg-violet-100">
+          Ver todas as devoluções pendentes
+        </Link>
+      </section>
+
+      <div className="lg:col-span-2 order-3 bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/40 flex flex-col">
         <div className="mb-8 flex items-center justify-between">
           <h3 className="text-xl font-bold text-slate-800">Próximas <br /> Locações</h3>
           <div className="h-10 w-10 rounded-full bg-amber-50 flex items-center justify-center">
@@ -204,16 +214,16 @@ const Dashboard = () => {
         <div className="flex-1 space-y-6">
           <AnimatePresence>
             {upcomingRentals.map((loc, idx) => (
-              <Link 
+              <motion.div
                 key={loc.id}
-                to={`/editar-locacao/${loc.id}`}
-                className="flex items-center gap-4 group cursor-pointer"
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: idx * 0.1 }}
+                className="flex flex-wrap items-center gap-3"
               >
-                <motion.div 
-                  initial={{ opacity: 0, x: 10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: idx * 0.1 }}
-                  className="flex items-center gap-4 w-full"
+                <Link
+                  to={`/editar-locacao/${loc.id}`}
+                  className="group flex min-w-40 flex-1 items-center gap-3"
                 >
                   <div className="relative">
                     <img 
@@ -233,10 +243,12 @@ const Dashboard = () => {
                     )}>
                       {format(parseISO(loc.data_locacao), "dd 'de' MMMM", { locale: ptBR })}
                     </p>
+                    {loc.data_locacao < today && <p className="text-xs font-medium text-slate-500">Entrega a confirmar</p>}
                   </div>
                   <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-red-500 transition-colors" />
-                </motion.div>
-              </Link>
+                </Link>
+                <RentalMovementButton rental={loc} today={today} onSaved={updateRental} />
+              </motion.div>
             ))}
           </AnimatePresence>
 
@@ -255,7 +267,7 @@ const Dashboard = () => {
         </Link>
       </div>
 
-      <div className="lg:col-span-4 order-3 lg:order-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="lg:col-span-4 order-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <div className="bg-white p-6 rounded-3xl border border-amber-50 shadow-xl shadow-slate-200/50 flex flex-col justify-between group transition-all duration-300 hover:shadow-amber-100 hover:translate-y-[-4px]">
           <div className="flex items-center justify-between mb-4">
             <div className="bg-amber-50 p-3 rounded-2xl group-hover:bg-amber-100 transition-colors">
@@ -295,7 +307,7 @@ const Dashboard = () => {
         </div>
       </div>
 
-      <div className="lg:col-span-3 order-4 lg:order-3 bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/40">
+      <div className="lg:col-span-4 order-5 bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/40">
           <div className="mb-8">
             <h3 className="text-xl font-bold text-slate-800">Crescimento Anual</h3>
             <p className="text-slate-400 text-sm mt-1">Comparativo de faturamento entre os meses do ano</p>
@@ -349,7 +361,7 @@ const Dashboard = () => {
       </div>
       
       {/* Top 5 Melhores Meses de Locação */}
-      <div className="lg:col-span-3 order-5 lg:order-3 bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/40">
+      <div className="lg:col-span-4 order-6 bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/40">
         <div className="mb-8">
           <h3 className="text-xl font-bold text-slate-800">Top 5 Melhores Meses</h3>
           <p className="text-slate-400 text-sm mt-1">Os 5 melhores meses do ano com maior volume de locações</p>

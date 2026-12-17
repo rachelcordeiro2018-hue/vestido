@@ -1,11 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { 
   Search, 
   Trash2, 
   Edit3, 
   PlusCircle, 
   RefreshCcw,
-  User,
   Phone,
   Calendar,
   DollarSign,
@@ -19,65 +18,52 @@ import { format, parseISO, isWithinInterval, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatCurrency, cn } from '../lib/utils';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { compareReturnDates, isFinishedRental, isPendingReturn, useStoreDate } from '../lib/rentalDates';
+import RentalMovementButton from '../components/RentalMovementButton';
+import RentalReturnStatus from '../components/RentalReturnStatus';
+import useRentals from '../lib/useRentals';
+
+const tabLabels = {
+  ativas: 'Em aberto',
+  devolucoes: 'Devoluções pendentes',
+  finalizadas: 'Finalizadas',
+};
+
+const emptyMessages = {
+  ativas: 'Nenhuma locação em aberto',
+  devolucoes: 'Nenhuma devolução pendente',
+  finalizadas: 'Nenhuma locação finalizada',
+};
 
 const RentalList = () => {
-  const [locacoes, setLocacoes] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { rentals: locacoes, loading, loadError, refresh, updateRental, removeRental } = useRentals('locacoes-list-changes');
   const [searchQuery, setSearchQuery] = useState('');
   const [deletingId, setDeletingId] = useState(null);
-  const [activeTab, setActiveTab] = useState('ativas'); // 'ativas' or 'finalizadas'
-  const [selectedRental, setSelectedRental] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedRentalId, setSelectedRentalId] = useState(null);
   const navigate = useNavigate();
+  const today = useStoreDate();
+  const filter = searchParams.get('filtro');
+  const activeTab = Object.hasOwn(tabLabels, filter) ? filter : 'ativas';
+  const selectedRental = locacoes.find((rental) => rental.id === selectedRentalId);
 
-  const fetchData = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from('locacoes')
-      .select('*')
-      .order('data_locacao', { ascending: false });
-
-    if (!error) setLocacoes(data);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchData();
-
-    // Realtime subscription
-    const channel = supabase
-      .channel('locacoes-list-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'locacoes' }, (payload) => {
-        fetchData();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
-  const { activeLocacoes, finishedLocacoes } = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
+  const rentalsByTab = useMemo(() => {
     const filtered = locacoes.filter(loc => 
       loc.nome.toLowerCase().includes(searchQuery.toLowerCase()) ||
       loc.celular.includes(searchQuery)
     );
 
-    const active = filtered
-      .filter(loc => parseISO(loc.data_locacao) >= today)
-      .sort((a, b) => parseISO(a.data_locacao) - parseISO(b.data_locacao)); // Mais próximas primeiro
+    return {
+      ativas: filtered.filter(loc => !isFinishedRental(loc, today))
+        .sort((a, b) => a.data_locacao.localeCompare(b.data_locacao)),
+      devolucoes: filtered.filter(isPendingReturn).sort(compareReturnDates),
+      finalizadas: filtered.filter(loc => isFinishedRental(loc, today))
+        .sort((a, b) => (b.devolvido_em ?? b.data_locacao).localeCompare(a.devolvido_em ?? a.data_locacao)),
+    };
+  }, [locacoes, searchQuery, today]);
 
-    const finished = filtered
-      .filter(loc => parseISO(loc.data_locacao) < today)
-      .sort((a, b) => parseISO(b.data_locacao) - parseISO(a.data_locacao)); // Mais recentes primeiro
-
-    return { activeLocacoes: active, finishedLocacoes: finished };
-  }, [locacoes, searchQuery]);
-
-  const currentLocacoes = activeTab === 'ativas' ? activeLocacoes : finishedLocacoes;
+  const currentLocacoes = rentalsByTab[activeTab];
 
   const handleDelete = async (id) => {
     if (!window.confirm('Tem certeza que deseja excluir esta locação?')) return;
@@ -89,17 +75,15 @@ const RentalList = () => {
       .eq('id', id);
 
     if (!error) {
-      setLocacoes(locacoes.filter(l => l.id !== id));
+      removeRental(id);
     }
     setDeletingId(null);
   };
 
-  const isCritical = (dateStr) => {
-    const date = parseISO(dateStr);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const threeDaysFromNow = addDays(today, 3);
-    return isWithinInterval(date, { start: today, end: threeDaysFromNow });
+  const isCritical = (rental) => {
+    if (activeTab !== 'ativas' || rental.entregue_em) return false;
+    const start = parseISO(today);
+    return isWithinInterval(parseISO(rental.data_locacao), { start, end: addDays(start, 3) });
   };
 
   if (loading && locacoes.length === 0) {
@@ -124,6 +108,13 @@ const RentalList = () => {
         </Link>
       </div>
 
+      {loadError && (
+        <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
+          Não foi possível atualizar as locações.{' '}
+          <button type="button" className="font-bold underline" onClick={refresh}>Tentar novamente</button>
+        </p>
+      )}
+
       <div className="bg-white p-4 md:p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/40">
         <div className="flex flex-col md:flex-row gap-6 mb-8">
           <div className="relative flex-1 flex items-center">
@@ -139,41 +130,23 @@ const RentalList = () => {
             />
           </div>
           
-          <div className="flex bg-slate-50 p-1 rounded-2xl border border-slate-100">
-            <button
-              onClick={() => setActiveTab('ativas')}
-              className={cn(
-                "px-6 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2",
-                activeTab === 'ativas' 
-                  ? "bg-white text-red-700 shadow-sm" 
-                  : "text-slate-500 hover:text-slate-700"
-              )}
-            >
-              Em Aberto
-              <span className={cn(
-                "px-2 py-0.5 rounded-lg text-[10px]",
-                activeTab === 'ativas' ? "bg-amber-50 text-red-700" : "bg-slate-200 text-slate-500"
-              )}>
-                {activeLocacoes.length}
-              </span>
-            </button>
-            <button
-              onClick={() => setActiveTab('finalizadas')}
-              className={cn(
-                "px-6 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2",
-                activeTab === 'finalizadas' 
-                  ? "bg-white text-slate-600 shadow-sm" 
-                  : "text-slate-500 hover:text-slate-700"
-              )}
-            >
-              Finalizadas
-              <span className={cn(
-                "px-2 py-0.5 rounded-lg text-[10px]",
-                activeTab === 'finalizadas' ? "bg-slate-100 text-slate-600" : "bg-slate-200 text-slate-500"
-              )}>
-                {finishedLocacoes.length}
-              </span>
-            </button>
+          <div className="flex flex-wrap bg-slate-50 p-1 rounded-2xl border border-slate-100">
+            {Object.entries(tabLabels).map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                aria-pressed={activeTab === tab}
+                onClick={() => setSearchParams(tab === 'ativas' ? {} : { filtro: tab })}
+                className={cn(
+                  'px-3 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2',
+                  activeTab === tab ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900',
+                  activeTab === tab && tab === 'devolucoes' && 'text-violet-800'
+                )}
+              >
+                {label}
+                <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-[10px]">{rentalsByTab[tab].length}</span>
+              </button>
+            ))}
           </div>
         </div>
 
@@ -196,7 +169,7 @@ const RentalList = () => {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: idx * 0.05 }}
                   className="group hover:bg-slate-50 border-b border-slate-50 last:border-0 cursor-pointer"
-                  onClick={() => setSelectedRental(loc)}
+                  onClick={() => setSelectedRentalId(loc.id)}
                 >
                   <td className="py-5 px-4">
                     <div className="flex items-center gap-4">
@@ -206,7 +179,7 @@ const RentalList = () => {
                           className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow-md ring-1 ring-slate-100"
                           alt={loc.nome}
                         />
-                        {activeTab === 'ativas' && isCritical(loc.data_locacao) && (
+                        {isCritical(loc) && (
                           <div className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-red-500 rounded-full ring-2 ring-white animate-pulse" />
                         )}
                       </div>
@@ -223,16 +196,17 @@ const RentalList = () => {
                     <div className="flex flex-col">
                       <p className={cn(
                         "font-medium", 
-                        activeTab === 'ativas' && isCritical(loc.data_locacao) ? "text-red-500" : "text-slate-700"
+                        isCritical(loc) ? "text-red-500" : "text-slate-700"
                       )}>
                         {format(parseISO(loc.data_locacao), "dd 'de' MMMM", { locale: ptBR })}
                       </p>
                       <p className={cn(
                         "text-xs font-medium lowercase", 
-                        activeTab === 'ativas' && isCritical(loc.data_locacao) ? "text-red-400" : "text-slate-400"
+                        isCritical(loc) ? "text-red-400" : "text-slate-400"
                       )}>
                         {format(parseISO(loc.data_locacao), "EEEE", { locale: ptBR })}
                       </p>
+                      <RentalReturnStatus rental={loc} today={today} />
                     </div>
                   </td>
                   <td className="py-5 px-4">
@@ -246,7 +220,7 @@ const RentalList = () => {
                       <button 
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedRental(loc);
+                          setSelectedRentalId(loc.id);
                         }}
                         className="p-2.5 rounded-xl text-slate-400 hover:text-red-700 hover:bg-amber-50 transition-all"
                         title="Ver Detalhes"
@@ -281,14 +255,14 @@ const RentalList = () => {
                 </motion.tr>
               ))}
 
-              {currentLocacoes.length === 0 && (
+              {!loadError && currentLocacoes.length === 0 && (
                 <tr className="animate-in fade-in duration-300">
                   <td colSpan="5" className="py-20 text-center">
                     <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
                       <AlertCircle className="w-8 h-8 text-slate-300" />
                     </div>
                     <p className="text-slate-400 font-medium font-lg">
-                      {activeTab === 'ativas' ? 'Nenhuma locação em aberto' : 'Nenhuma locação finalizada'}
+                      {emptyMessages[activeTab]}
                     </p>
                     <p className="text-slate-300 text-sm mt-1">
                       {searchQuery ? 'Tente mudar sua busca.' : 'Seus registros aparecerão aqui.'}
@@ -309,7 +283,7 @@ const RentalList = () => {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.05 }}
               className="bg-white border border-slate-100 p-4 rounded-2xl shadow-sm flex flex-col gap-4 relative overflow-hidden"
-              onClick={() => setSelectedRental(loc)}
+              onClick={() => setSelectedRentalId(loc.id)}
             >
               <div className="flex justify-between items-start">
                 <div className="flex items-center gap-3">
@@ -319,7 +293,7 @@ const RentalList = () => {
                       className="w-12 h-12 rounded-xl object-cover border border-slate-100"
                       alt={loc.nome}
                     />
-                    {activeTab === 'ativas' && isCritical(loc.data_locacao) && (
+                    {isCritical(loc) && (
                       <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full ring-2 ring-white animate-pulse" />
                     )}
                   </div>
@@ -340,23 +314,24 @@ const RentalList = () => {
                 <div className="flex flex-col">
                   <p className={cn(
                     "text-sm font-medium", 
-                    activeTab === 'ativas' && isCritical(loc.data_locacao) ? "text-red-500" : "text-slate-700"
+                    isCritical(loc) ? "text-red-500" : "text-slate-700"
                   )}>
                     {format(parseISO(loc.data_locacao), "dd 'de' MMMM", { locale: ptBR })}
                   </p>
                   <p className={cn(
                     "text-xs lowercase", 
-                    activeTab === 'ativas' && isCritical(loc.data_locacao) ? "text-red-400" : "text-slate-400"
+                    isCritical(loc) ? "text-red-400" : "text-slate-400"
                   )}>
                     {format(parseISO(loc.data_locacao), "EEEE", { locale: ptBR })}
                   </p>
+                  <RentalReturnStatus rental={loc} today={today} />
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   <button 
                     onClick={(e) => {
                       e.stopPropagation();
-                      setSelectedRental(loc);
+                      setSelectedRentalId(loc.id);
                     }}
                     className="p-2 rounded-lg text-slate-400 hover:text-red-700 hover:bg-amber-50 transition-all bg-slate-50"
                     title="Ver Detalhes"
@@ -391,13 +366,13 @@ const RentalList = () => {
             </motion.div>
           ))}
 
-          {currentLocacoes.length === 0 && (
+          {!loadError && currentLocacoes.length === 0 && (
             <div className="animate-in fade-in duration-300 py-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">
               <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center mx-auto mb-3 shadow-sm">
                 <AlertCircle className="w-6 h-6 text-slate-300" />
               </div>
               <p className="text-slate-400 font-medium text-sm">
-                {activeTab === 'ativas' ? 'Nenhuma locação em aberto' : 'Nenhuma locação finalizada'}
+                {emptyMessages[activeTab]}
               </p>
               <p className="text-slate-300 text-xs mt-1">
                 {searchQuery ? 'Tente mudar sua busca.' : 'Seus registros aparecerão aqui.'}
@@ -411,7 +386,7 @@ const RentalList = () => {
         {selectedRental && (
           <div 
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm"
-            onClick={() => setSelectedRental(null)}
+            onClick={() => setSelectedRentalId(null)}
           >
             <motion.div 
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
@@ -421,7 +396,7 @@ const RentalList = () => {
               className="bg-white w-full max-w-2xl max-h-[90vh] flex flex-col rounded-[2.5rem] shadow-2xl relative overflow-hidden"
             >
               <button 
-                onClick={() => setSelectedRental(null)}
+                onClick={() => setSelectedRentalId(null)}
                 className="absolute top-4 right-4 p-2 rounded-full bg-white/80 backdrop-blur-md text-slate-600 shadow-sm hover:bg-slate-100 transition-colors z-20"
               >
                 <X className="w-6 h-6" />
@@ -461,6 +436,18 @@ const RentalList = () => {
                         </p>
                       </div>
                     </div>
+
+                    {selectedRental.devolucao_prevista && (
+                      <div className="space-y-3 rounded-2xl bg-violet-50 p-4">
+                        {selectedRental.entregue_em && (
+                          <p className="text-xs text-slate-600">
+                            Entregue em {format(parseISO(selectedRental.entregue_em), 'dd/MM/yyyy')}
+                          </p>
+                        )}
+                        <RentalReturnStatus rental={selectedRental} today={today} />
+                        <RentalMovementButton rental={selectedRental} today={today} onSaved={updateRental} />
+                      </div>
+                    )}
 
                     <div className="flex flex-col gap-3 bg-amber-50/50 p-4 rounded-2xl border border-amber-100/50">
                       <div className="flex items-center gap-4">
@@ -508,7 +495,7 @@ const RentalList = () => {
                     <button 
                       onClick={() => {
                         navigate(`/editar-locacao/${selectedRental.id}`);
-                        setSelectedRental(null);
+                        setSelectedRentalId(null);
                       }}
                       className="flex-1 btn-primary py-3 rounded-2xl text-sm"
                     >
@@ -518,7 +505,7 @@ const RentalList = () => {
                     <button 
                       onClick={() => {
                         handleDelete(selectedRental.id);
-                        setSelectedRental(null);
+                        setSelectedRentalId(null);
                       }}
                       className="px-4 py-3 rounded-2xl bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
                     >

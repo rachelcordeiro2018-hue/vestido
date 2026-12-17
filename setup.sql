@@ -4,12 +4,21 @@ create table public.locacoes (
   nome text not null,
   celular text not null,
   data_locacao date not null,
+  devolucao_prevista date,
+  entregue_em date,
+  devolvido_em date,
   valor numeric(10, 2) not null,
   valor_entrada numeric(10, 2),
   valor_segunda_parte numeric(10, 2),
   foto_url text,
   observacoes text,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  constraint locacoes_prazo_devolucao_valido
+    check (devolucao_prevista is null or devolucao_prevista >= data_locacao),
+  constraint locacoes_entrega_com_prazo
+    check (entregue_em is null or devolucao_prevista is not null),
+  constraint locacoes_devolucao_apos_entrega
+    check (devolvido_em is null or (entregue_em is not null and devolvido_em >= entregue_em))
 );
 
 -- Enable Realtime
